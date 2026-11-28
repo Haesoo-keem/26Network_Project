@@ -8,5 +8,7 @@ __pycache__/
 mosquitto/passwd
 mosquitto/secure/passwd
 
-# 과목 배포 자료 (저장소에 올리지 않는다. 로컬에서 보존)
+# 과목 배포 자료와 작업 메모 (저장소에 올리지 않는다. 로컬에서 보존)
 plan/
+jobs/
+SESSION.md
