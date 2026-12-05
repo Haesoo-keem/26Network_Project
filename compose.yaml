@@ -1,0 +1,54 @@
+# 스마트 캠퍼스 IoT 서비스 구성 (과제 키트의 compose.template.yaml 에서 시작)
+#   - 서비스 이름 mosquitto · sim 은 바꾸지 않는다 (채점기가 이 이름으로 찾는다)
+#   - 호스트에 공개하는 포트는 app 하나뿐이다
+#   - .env 없이 `docker compose up -d --build` 한 번으로 떠야 한다
+#     (아래 기본값은 채점용 테스트 계정이다. JWT 서명 키는 기본값을 두지 않는다)
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    # CRLF 로 체크아웃돼도 죽지 않게 \r 을 떼고 실행한다 (Windows + .gitattributes 누락 대비)
+    entrypoint: ["sh", "-c", "tr -d '\\r' < /mosquitto/config/entrypoint.sh > /tmp/entry.sh && exec sh /tmp/entry.sh"]
+    environment:
+      SIM_PW:    "${SIM_PW:-sim-dev-pass}"
+      BRIDGE_PW: "${BRIDGE_PW:-bridge-dev-pass}"
+      GRADER_PW: "${GRADER_PW:-grader-pass}"                # grading.json 의 mqtt_grader 와 같게
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/acl:/mosquitto/config/acl:ro
+      - ./mosquitto/entrypoint.sh:/mosquitto/config/entrypoint.sh:ro
+    networks: [internal]                                   # 호스트 포트 없음
+    restart: unless-stopped
+
+  sim:
+    build: ./sensor-sim                                    # 키트의 sensor-sim (수정하지 않음)
+    volumes:
+      - ./sim.yaml:/config/sim.yaml:ro
+    environment:
+      STUDENT_ID: "202401653"                              # 본인 학번 (sim.yaml 보다 우선)
+      BROKER_USERNAME: sim
+      BROKER_PASSWORD: "${SIM_PW:-sim-dev-pass}"
+    depends_on: [mosquitto]
+    networks: [internal]
+    restart: unless-stopped
+
+  app:                                                     # FastAPI 앱
+    build: ./app
+    ports: ["8000:8000"]                                   # 호스트에 여는 유일한 포트
+    environment:
+      STUDENT_ID: "202401653"
+      MQTT_PREFIX: inu/s03bf                               # 시뮬레이터 시작 화면의 prefix. mosquitto/acl 과 같게
+      MQTT_USER: bridge
+      MQTT_PW:   "${BRIDGE_PW:-bridge-dev-pass}"
+      JWT_SECRET: "${JWT_SECRET:-}"                        # 비우면 앱이 무작위로 만든다
+      VIEWER_PW:  "${VIEWER_PW:-viewer-pass}"              # grading.json 의 accounts 와 같게
+      MANAGER_PW: "${MANAGER_PW:-manager-pass}"
+    volumes:
+      - appdata:/data
+    depends_on: [mosquitto]
+    networks: [internal]
+    restart: unless-stopped
+
+networks:
+  internal: {}
+volumes:
+  appdata: {}

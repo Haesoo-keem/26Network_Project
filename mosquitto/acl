@@ -1,0 +1,18 @@
+# 계정별 토픽 권한 (최소 권한). prefix 는 compose.yaml 의 MQTT_PREFIX 와 같아야 한다.
+# 토픽: <prefix>/<방>/<종류>/<기기>[/status|/cmd|/ack]  — 방 이름은 적지 않는다.
+
+# 시뮬레이터: 데이터 · status · ack 발행, 환기장치 명령 수신
+user sim
+topic write     inu/s03bf/+/+/+
+topic write     inu/s03bf/+/+/+/status
+topic write     inu/s03bf/+/vent/+/ack
+topic readwrite inu/s03bf/+/vent/+/cmd
+
+# 앱: 전부 읽기, 쓰기는 환기장치 명령만
+user bridge
+topic read  inu/s03bf/#
+topic write inu/s03bf/+/vent/+/cmd
+
+# 채점기: 읽기 전용
+user grader
+topic read  inu/s03bf/#
