@@ -1,0 +1,33 @@
+# 센서 시뮬레이터 설정. 바꾸는 것은 학번과 기기 구성(sensors)뿐이다.
+student_id: "202401653"
+
+broker:
+  host: mosquitto
+  port: 1883
+  # 브로커 계정은 compose 환경 변수로 준다
+  username: null
+  password: null
+  tls: false
+  ca_file: null
+  keepalive: 30
+
+topic_prefix: auto
+rooms: 3
+time_scale: 30
+sim_start: "09:00"
+
+sensors:
+  env: 3
+  co2: 2
+  occupancy: 2
+  door: 1
+  power: 2
+  imu: 1
+  vent: 1
+
+imu:
+  hz: 50
+  batch: 10
+
+control:
+  port: 9090
