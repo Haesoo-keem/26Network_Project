@@ -1,0 +1,153 @@
+"""SQLite 저장소 (02-D1: WAL 모드, 앱 볼륨에 둔다).
+
+중복 판정은 readings 의 기본 키 (device_id, seq) 한 곳에서 한다 (03-D1).
+쓰기는 수집 작업 하나만 하고, 읽기는 요청을 처리하는 스레드마다 연결을 따로 연다.
+"""
+import json
+import sqlite3
+import threading
+from pathlib import Path
+
+RETENTION_MS = 24 * 60 * 60 * 1000  # 03-D4: 서버가 받은 지 24시간이 지나면 삭제
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS readings (
+    device_id   TEXT    NOT NULL,
+    seq         INTEGER NOT NULL,
+    ts          NUMERIC NOT NULL,
+    received_at INTEGER NOT NULL,
+    data        TEXT    NOT NULL,
+    PRIMARY KEY (device_id, seq)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS readings_received ON readings (received_at);
+CREATE INDEX IF NOT EXISTS readings_device_received ON readings (device_id, received_at);
+
+CREATE TABLE IF NOT EXISTS devices (
+    device_id         TEXT PRIMARY KEY,
+    type              TEXT NOT NULL,
+    room              TEXT NOT NULL,
+    last_seen         INTEGER,
+    status            TEXT,
+    status_at         INTEGER
+);
+"""
+
+
+class Database:
+    def __init__(self, path: str):
+        self.path = path
+        self._local = threading.local()
+        self._write_lock = threading.Lock()
+        if path != ":memory:":
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+        with self._write_lock:
+            conn = self._conn()
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.executescript(SCHEMA)
+
+    def _conn(self) -> sqlite3.Connection:
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = sqlite3.connect(self.path, timeout=10, isolation_level=None)
+            conn.execute("PRAGMA synchronous=NORMAL")
+            conn.execute("PRAGMA busy_timeout=10000")
+            self._local.conn = conn
+        return conn
+
+    # ---- 쓰기 (수집 작업에서 부른다) ----
+
+    def write_batch(self, readings: list[dict], statuses: list[dict]) -> list[dict]:
+        """측정값과 연결 상태를 한 트랜잭션으로 쓴다. 새로 저장된 측정값만 돌려준다.
+
+        readings 항목: device_id, type, room, seq, ts, received_at, data
+        statuses 항목: device_id, type, room, status, received_at
+        """
+        stored = []
+        with self._write_lock:
+            conn = self._conn()
+            conn.execute("BEGIN")
+            try:
+                for r in readings:
+                    cur = conn.execute(
+                        "INSERT OR IGNORE INTO readings (device_id, seq, ts, received_at, data) "
+                        "VALUES (?, ?, ?, ?, ?)",
+                        (r["device_id"], r["seq"], r["ts"], r["received_at"],
+                         json.dumps(r["data"], ensure_ascii=False, separators=(",", ":"))),
+                    )
+                    if cur.rowcount == 1:  # 0 이면 이미 있는 (device_id, seq) = 중복
+                        stored.append(r)
+                        self._touch_device(conn, r)
+                        conn.execute(
+                            "UPDATE devices SET last_seen = MAX(COALESCE(last_seen, 0), ?) "
+                            "WHERE device_id = ?",
+                            (r["received_at"], r["device_id"]),
+                        )
+                for s in statuses:
+                    self._touch_device(conn, s)
+                    conn.execute(
+                        "UPDATE devices SET status = ?, status_at = ? WHERE device_id = ?",
+                        (s["status"], s["received_at"], s["device_id"]),
+                    )
+                conn.execute("COMMIT")
+            except BaseException:
+                conn.execute("ROLLBACK")
+                raise
+        return stored
+
+    @staticmethod
+    def _touch_device(conn: sqlite3.Connection, m: dict) -> None:
+        # 방은 받은 토픽에서 읽은 값이다. 코드에 방 이름을 적지 않는다.
+        conn.execute(
+            "INSERT INTO devices (device_id, type, room) VALUES (?, ?, ?) "
+            "ON CONFLICT (device_id) DO UPDATE SET type = excluded.type, room = excluded.room",
+            (m["device_id"], m["type"], m["room"]),
+        )
+
+    def delete_older_than(self, cutoff_ms: int) -> int:
+        """received_at 이 cutoff_ms 보다 이른 측정값을 지우고 지운 개수를 돌려준다."""
+        with self._write_lock:
+            cur = self._conn().execute("DELETE FROM readings WHERE received_at < ?", (cutoff_ms,))
+            return cur.rowcount
+
+    # ---- 읽기 ----
+
+    def device_exists(self, device_id: str) -> bool:
+        row = self._conn().execute("SELECT 1 FROM devices WHERE device_id = ?", (device_id,)).fetchone()
+        return row is not None
+
+    def readings(self, device_id: str, after_seq: int | None, frm: int | None, to: int | None,
+                 limit: int) -> list[dict]:
+        """seq 오름차순으로 최대 limit 건. after_seq 보다 큰 seq 만."""
+        sql = "SELECT seq, ts, received_at, data FROM readings WHERE device_id = ?"
+        args: list = [device_id]
+        if after_seq is not None:
+            sql += " AND seq > ?"
+            args.append(after_seq)
+        if frm is not None:
+            sql += " AND received_at >= ?"
+            args.append(frm)
+        if to is not None:
+            sql += " AND received_at <= ?"
+            args.append(to)
+        sql += " ORDER BY seq LIMIT ?"
+        args.append(limit)
+        rows = self._conn().execute(sql, args).fetchall()
+        return [
+            {"device_id": device_id, "seq": seq, "ts": ts, "received_at": received_at,
+             "data": json.loads(data)}
+            for seq, ts, received_at, data in rows
+        ]
+
+
+_db: Database | None = None
+_db_lock = threading.Lock()
+
+
+def get_db() -> Database:
+    """설정의 DB_PATH 로 연 저장소 (처음 부를 때 연다)."""
+    global _db
+    with _db_lock:
+        if _db is None:
+            from config import settings
+            _db = Database(settings.db_path)
+        return _db

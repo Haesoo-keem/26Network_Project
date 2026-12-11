@@ -2,7 +2,7 @@
 
 센서 시뮬레이터가 MQTT로 보내는 데이터를 수집·저장하고, 기기 상태 판정·경보·실시간 전송·환기장치 제어를 제공하는 서비스입니다. FastAPI와 docker compose로 만듭니다.
 
-> 구현 중입니다. 지금은 전체 서비스 기동, health, 로그인·권한 검사까지 됩니다. 수집·저장·경보 등은 아직 없습니다.
+> 구현 중입니다. 지금은 전체 서비스 기동, health, 로그인·권한 검사, MQTT 수집·검증·중복 제거·저장과 `/readings` 조회까지 됩니다. 기기 상태·경보·SSE·제어는 아직 없습니다.
 
 ## 실행
 
@@ -28,6 +28,19 @@ docker compose run --rm --no-deps -v "$PWD/app:/src:ro" -w /src app \
   sh -c "pip install -q -r requirements-dev.txt && python -m pytest -q -p no:cacheprovider tests"
 ```
 
+## 수집 확인 스크립트
+
+스택을 띄운 뒤 저장소 루트에서 실행합니다 (표준 라이브러리만 사용).
+
+```bash
+python3 tools/check_readings.py check              # 전 기기: 중복 seq · 정렬 · 범위 밖 값
+python3 tools/check_readings.py snap A.json        # 시작 시점 seq 기록
+python3 tools/check_readings.py snap B.json        # 끝 시점 seq 기록 → 15초 뒤
+python3 tools/check_readings.py rate A.json B.json # 기기별 저장률
+```
+
+개발 중 시뮬레이터를 다시 만들면 `seq`가 1부터 다시 시작하므로 `docker compose down -v`로 DB도 비웁니다.
+
 ## 폴더 구조
 
 | 경로 | 내용 | 상태 |
@@ -40,4 +53,5 @@ docker compose run --rm --no-deps -v "$PWD/app:/src:ro" -w /src app \
 | `sim.yaml` | 시뮬레이터 기기 구성 | 있음 |
 | `grading.json` | 자동 채점 설정 | 있음 |
 | `.env.example` | 환경 변수 예시 | 있음 |
+| `tools/` | 확인용 스크립트 (앱과 분리) | 있음 |
 | `AI_LOG.md` | AI 사용 기록 | 있음 |
