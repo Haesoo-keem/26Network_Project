@@ -99,7 +99,7 @@ def test_missing_or_malformed_token(headers):
     "token",
     [
         forged(key="another-key-that-is-long-enough-for-hs256"),
-        forged(exp=int(time.time()) - 10),
+        forged(exp=int(time.time()) - 60),
         forged(exp=None),
         forged(role="admin"),
         jwt.encode({"sub": "manager", "role": "manager", "exp": int(time.time()) + 60}, None, algorithm="none"),
@@ -127,3 +127,9 @@ def test_empty_jwt_secret_is_random():
     first, second = load_settings().jwt_secret, load_settings().jwt_secret
     assert first != second
     assert len(first) >= 32
+
+
+def test_token_issued_slightly_in_future_is_accepted():
+    # 시계가 몇 초 뒤로 간 경우: 방금 만든 토큰의 iat 가 현재보다 미래가 된다
+    token = forged(iat=int(time.time()) + 5)
+    assert probe_client.get("/any", headers=bearer(token)).status_code == 200

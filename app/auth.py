@@ -1,5 +1,6 @@
 """로그인, JWT 발급·검증, 역할 검사."""
 import hmac
+import logging
 import time
 
 import jwt
@@ -10,6 +11,10 @@ from pydantic import BaseModel
 from config import settings
 
 ALGORITHM = "HS256"
+# 시계가 잠깐 뒤로 가면(WSL2·VM 시간 동기화) 방금 만든 토큰의 iat 가 "미래"가 되어 거부된다.
+# 그 오차를 받아 준다. 만료 판정도 이만큼 늦어지지만 12시간 토큰에는 영향이 없다.
+LEEWAY_SECONDS = 10
+log = logging.getLogger("auth")
 ROLES = ("viewer", "manager")
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -54,8 +59,10 @@ def decode_token(token: str) -> dict:
             settings.jwt_secret,
             algorithms=[ALGORITHM],
             options={"require": ["sub", "role", "exp"]},
+            leeway=LEEWAY_SECONDS,
         )
-    except jwt.PyJWTError:
+    except jwt.PyJWTError as e:
+        log.info("토큰 거부: %s", type(e).__name__)
         raise _unauthorized("invalid token") from None
     if claims["role"] not in ROLES:
         raise _unauthorized("invalid token")
