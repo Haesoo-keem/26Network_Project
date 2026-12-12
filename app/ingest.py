@@ -9,7 +9,7 @@ import logging
 import time
 import uuid
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 import paho.mqtt.client as mqtt
 
@@ -25,6 +25,8 @@ RETENTION_CHECK_SECONDS = 10 * 60
 
 # 새로 저장된 측정값 목록을 받는 함수들 (이벤트 루프에서 부른다)
 on_new_readings: list[Callable[[list[dict]], None]] = []
+# 같은 목록을 받지만 저장 직후 순서대로 await 한다 (05 경보: DB 쓰기가 이벤트 루프를 막지 않게)
+on_new_readings_async: list[Callable[[list[dict]], Awaitable[None]]] = []
 # 연결 상태 메시지를 받는 함수들 (04)
 on_status: list[Callable[[dict], None]] = []
 # 환기장치 ack 를 받는 함수들 (08). 인자: (device_id, payload bytes, received_at)
@@ -119,6 +121,11 @@ class Pipeline:
         if stored:
             for fn in on_new_readings:
                 _safe(fn, stored)
+            for afn in on_new_readings_async:
+                try:
+                    await afn(stored)
+                except Exception:
+                    log.exception("후속 처리 실패: %s", getattr(afn, "__name__", afn))
         for s in statuses:
             for fn in on_status:
                 _safe(fn, s)

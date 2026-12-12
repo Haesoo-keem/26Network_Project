@@ -7,6 +7,7 @@ from pathlib import Path
 from fastapi import APIRouter, FastAPI
 from fastapi.staticfiles import StaticFiles
 
+import alerts
 import auth
 import readings
 import status
@@ -26,11 +27,15 @@ async def lifespan(app: FastAPI):
     # 04: 상태 추적. 측정값·status 가 올 때 바로, 아니면 1초마다 다시 계산한다
     tracker = status.StatusTracker(db)
     tracker_task = asyncio.create_task(tracker.run(), name="status")
+    # 05: 경보. 구간 상태는 DB 에서 복원하고, door 120초는 1초 주기로 검사한다
+    engine = alerts.AlertEngine(db)
+    engine_task = asyncio.create_task(engine.run(), name="alerts")
     if settings.mqtt_prefix:
         import ingest as ingest_module
         from ingest import Ingest
         ingest_module.on_new_readings.append(lambda _rows: tracker.poke())
         ingest_module.on_status.append(lambda _msg: tracker.poke())
+        ingest_module.on_new_readings_async.append(engine.on_readings)
         ingest = Ingest(db, settings.mqtt_host, settings.mqtt_port, settings.mqtt_prefix,
                         settings.mqtt_user, settings.mqtt_pw)
         await ingest.start()
@@ -39,8 +44,9 @@ async def lifespan(app: FastAPI):
     yield
     if ingest:
         await ingest.stop()
-    tracker_task.cancel()
-    await asyncio.gather(tracker_task, return_exceptions=True)
+    for t in (tracker_task, engine_task):
+        t.cancel()
+    await asyncio.gather(tracker_task, engine_task, return_exceptions=True)
 
 
 app = FastAPI(title="스마트 캠퍼스 IoT 서비스", lifespan=lifespan)
@@ -56,6 +62,7 @@ def health() -> dict:
 api.include_router(auth.router)
 api.include_router(readings.router)
 api.include_router(status.router)
+api.include_router(alerts.router)
 app.include_router(api)
 
 # 정적 화면은 API 라우터를 모두 등록한 뒤 마지막에 붙인다

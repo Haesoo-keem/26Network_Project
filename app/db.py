@@ -30,6 +30,26 @@ CREATE TABLE IF NOT EXISTS devices (
     status            TEXT,
     status_at         INTEGER
 );
+
+CREATE TABLE IF NOT EXISTS alerts (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    type        TEXT    NOT NULL,
+    device_id   TEXT    NOT NULL,
+    room        TEXT    NOT NULL,
+    started_at  INTEGER NOT NULL,
+    created_at  INTEGER NOT NULL,
+    message     TEXT    NOT NULL
+);
+CREATE INDEX IF NOT EXISTS alerts_created ON alerts (created_at);
+
+-- 05-D2: 재시작해도 같은 구간에 경보가 또 나가지 않게 구간 상태를 저장한다
+CREATE TABLE IF NOT EXISTS alert_state (
+    device_id      TEXT PRIMARY KEY,
+    active         INTEGER NOT NULL DEFAULT 0,
+    end_ms         INTEGER,
+    door_open_at   INTEGER,
+    door_alerted   INTEGER NOT NULL DEFAULT 0
+);
 """
 
 
@@ -113,10 +133,74 @@ class Database:
         )
 
     def delete_older_than(self, cutoff_ms: int) -> int:
-        """received_at 이 cutoff_ms 보다 이른 측정값을 지우고 지운 개수를 돌려준다."""
+        """received_at 이 cutoff_ms 보다 이른 측정값을 지우고 지운 개수를 돌려준다.
+
+        경보도 같은 규칙으로 지운다 (05-D4: created_at 기준 24시간).
+        """
         with self._write_lock:
-            cur = self._conn().execute("DELETE FROM readings WHERE received_at < ?", (cutoff_ms,))
+            conn = self._conn()
+            cur = conn.execute("DELETE FROM readings WHERE received_at < ?", (cutoff_ms,))
+            conn.execute("DELETE FROM alerts WHERE created_at < ?", (cutoff_ms,))
             return cur.rowcount
+
+    def save_alerts(self, alerts: list[dict], states: list[dict]) -> list[dict]:
+        """새 경보와 바뀐 구간 상태를 한 트랜잭션으로 쓴다. 저장된 경보(alert_id · room 포함)를 돌려준다.
+
+        alerts 항목: type, device_id, started_at, created_at, message
+        states 항목: device_id, active, end_ms, door_open_at, door_alerted
+        """
+        saved = []
+        with self._write_lock:
+            conn = self._conn()
+            conn.execute("BEGIN")
+            try:
+                for a in alerts:
+                    cur = conn.execute(
+                        "INSERT INTO alerts (type, device_id, room, started_at, created_at, message) "
+                        "VALUES (?, ?, COALESCE((SELECT room FROM devices WHERE device_id = ?), ''), ?, ?, ?)",
+                        (a["type"], a["device_id"], a["device_id"], a["started_at"], a["created_at"], a["message"]),
+                    )
+                    saved.append(self._alert_row(conn, cur.lastrowid))
+                for st in states:
+                    conn.execute(
+                        "INSERT INTO alert_state (device_id, active, end_ms, door_open_at, door_alerted) "
+                        "VALUES (?, ?, ?, ?, ?) ON CONFLICT (device_id) DO UPDATE SET "
+                        "active = excluded.active, end_ms = excluded.end_ms, "
+                        "door_open_at = excluded.door_open_at, door_alerted = excluded.door_alerted",
+                        (st["device_id"], int(st["active"]), st["end_ms"], st["door_open_at"], int(st["door_alerted"])),
+                    )
+                conn.execute("COMMIT")
+            except BaseException:
+                conn.execute("ROLLBACK")
+                raise
+        return saved
+
+    @staticmethod
+    def _alert_row(conn: sqlite3.Connection, row_id: int) -> dict:
+        r = conn.execute(
+            "SELECT id, type, device_id, room, started_at, created_at, message FROM alerts WHERE id = ?",
+            (row_id,)).fetchone()
+        return {"alert_id": f"a-{r[0]}", "type": r[1], "device_id": r[2], "room": r[3],
+                "started_at": r[4], "created_at": r[5], "message": r[6]}
+
+    def alert_states(self) -> list[dict]:
+        rows = self._conn().execute(
+            "SELECT device_id, active, end_ms, door_open_at, door_alerted FROM alert_state").fetchall()
+        return [{"device_id": r[0], "active": bool(r[1]), "end_ms": r[2], "door_open_at": r[3],
+                 "door_alerted": bool(r[4])} for r in rows]
+
+    def alerts(self, frm: int | None, to: int | None) -> list[dict]:
+        sql = "SELECT id FROM alerts WHERE 1=1"
+        args: list = []
+        if frm is not None:
+            sql += " AND created_at >= ?"
+            args.append(frm)
+        if to is not None:
+            sql += " AND created_at <= ?"
+            args.append(to)
+        sql += " ORDER BY created_at, id"
+        conn = self._conn()
+        return [self._alert_row(conn, r[0]) for r in conn.execute(sql, args).fetchall()]
 
     # ---- 읽기 ----
 
