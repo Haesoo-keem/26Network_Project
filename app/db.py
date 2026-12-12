@@ -76,12 +76,13 @@ class Database:
                     )
                     if cur.rowcount == 1:  # 0 이면 이미 있는 (device_id, seq) = 중복
                         stored.append(r)
-                        self._touch_device(conn, r)
-                        conn.execute(
-                            "UPDATE devices SET last_seen = MAX(COALESCE(last_seen, 0), ?) "
-                            "WHERE device_id = ?",
-                            (r["received_at"], r["device_id"]),
-                        )
+                    # 04-D2: 검증을 통과한 측정값은 중복이어도 '살아 있다'는 신호로 센다
+                    self._touch_device(conn, r)
+                    conn.execute(
+                        "UPDATE devices SET last_seen = MAX(COALESCE(last_seen, 0), ?) "
+                        "WHERE device_id = ?",
+                        (r["received_at"], r["device_id"]),
+                    )
                 for s in statuses:
                     self._touch_device(conn, s)
                     conn.execute(
@@ -97,9 +98,17 @@ class Database:
     @staticmethod
     def _touch_device(conn: sqlite3.Connection, m: dict) -> None:
         # 방은 받은 토픽에서 읽은 값이다. 코드에 방 이름을 적지 않는다.
+        # 04: 대소문자만 다른 값(topic-typo 의 R405)은 기존 값을 바꾸지 않는다.
+        # 둘 다 같은 글자이면 소문자 쪽을 남기고, 글자가 실제로 다르면 새 값을 반영한다.
         conn.execute(
             "INSERT INTO devices (device_id, type, room) VALUES (?, ?, ?) "
-            "ON CONFLICT (device_id) DO UPDATE SET type = excluded.type, room = excluded.room",
+            "ON CONFLICT (device_id) DO UPDATE SET "
+            "type = CASE WHEN lower(devices.type) = lower(excluded.type) "
+            "            THEN CASE WHEN excluded.type = lower(excluded.type) THEN excluded.type ELSE devices.type END "
+            "            ELSE excluded.type END, "
+            "room = CASE WHEN lower(devices.room) = lower(excluded.room) "
+            "            THEN CASE WHEN excluded.room = lower(excluded.room) THEN excluded.room ELSE devices.room END "
+            "            ELSE excluded.room END",
             (m["device_id"], m["type"], m["room"]),
         )
 
@@ -114,6 +123,14 @@ class Database:
     def device_exists(self, device_id: str) -> bool:
         row = self._conn().execute("SELECT 1 FROM devices WHERE device_id = ?", (device_id,)).fetchone()
         return row is not None
+
+    def devices(self) -> list[dict]:
+        """모든 기기의 저장된 값 (판정 전). 기기 ID 순."""
+        rows = self._conn().execute(
+            "SELECT device_id, type, room, last_seen, status, status_at FROM devices ORDER BY device_id"
+        ).fetchall()
+        keys = ("device_id", "type", "room", "last_seen", "status", "status_at")
+        return [dict(zip(keys, r)) for r in rows]
 
     def readings(self, device_id: str, after_seq: int | None, frm: int | None, to: int | None,
                  limit: int) -> list[dict]:
