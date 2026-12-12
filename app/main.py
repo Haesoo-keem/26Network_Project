@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 import alerts
 import auth
+import commands
 import events
 import readings
 import status
@@ -59,6 +60,8 @@ async def lifespan(app: FastAPI):
         ingest_module.on_new_readings.append(events.broadcaster.publish_readings)
         ingest = Ingest(db, settings.mqtt_host, settings.mqtt_port, settings.mqtt_prefix,
                         settings.mqtt_user, settings.mqtt_pw)
+        commands.service = commands.CommandService(db, ingest.publish, settings.mqtt_prefix)
+        ingest_module.on_ack.append(commands.service.on_ack)
         await ingest.start()
     else:
         log.warning("MQTT_PREFIX 가 비어 있어 수집을 시작하지 않는다")
@@ -86,6 +89,7 @@ api.include_router(readings.router)
 api.include_router(status.router)
 api.include_router(alerts.router)
 api.include_router(events.router)
+api.include_router(commands.router)
 app.include_router(api)
 
 # 정적 화면은 API 라우터를 모두 등록한 뒤 마지막에 붙인다

@@ -176,6 +176,12 @@ class Ingest:
             t.cancel()
         await asyncio.gather(*self.tasks, return_exceptions=True)
 
+    def publish(self, topic: str, payload: bytes) -> bool:
+        """명령 발행 (08). QoS 1, retain 없음(08-D9). 브로커에 연결돼 있지 않으면 False."""
+        if not self.client.is_connected():
+            return False   # 쌓아 두었다가 나중에 보내지 않는다
+        return self.client.publish(topic, payload, qos=1, retain=False).rc == mqtt.MQTT_ERR_SUCCESS
+
     # ---- paho 콜백 (paho 스레드) ----
 
     def _on_connect(self, client, userdata, flags, reason_code, properties):

@@ -50,6 +50,20 @@ CREATE TABLE IF NOT EXISTS alert_state (
     door_open_at   INTEGER,
     door_alerted   INTEGER NOT NULL DEFAULT 0
 );
+
+-- 08: 명령 이력. result 가 NULL 이면 결과를 기다리는 중 (또는 그 중에 앱이 끝남)
+CREATE TABLE IF NOT EXISTS commands (
+    cmd_id       TEXT PRIMARY KEY,
+    device_id    TEXT    NOT NULL,
+    action       TEXT    NOT NULL,
+    username     TEXT    NOT NULL,
+    idem_key     TEXT,
+    requested_at INTEGER NOT NULL,
+    result       TEXT,
+    state        TEXT,
+    done_at      INTEGER
+);
+CREATE INDEX IF NOT EXISTS commands_key ON commands (idem_key, requested_at);
 """
 
 
@@ -141,6 +155,7 @@ class Database:
             conn = self._conn()
             cur = conn.execute("DELETE FROM readings WHERE received_at < ?", (cutoff_ms,))
             conn.execute("DELETE FROM alerts WHERE created_at < ?", (cutoff_ms,))
+            conn.execute("DELETE FROM commands WHERE requested_at < ?", (cutoff_ms,))
             return cur.rowcount
 
     def save_alerts(self, alerts: list[dict], states: list[dict]) -> list[dict]:
@@ -202,7 +217,44 @@ class Database:
         conn = self._conn()
         return [self._alert_row(conn, r[0]) for r in conn.execute(sql, args).fetchall()]
 
+    # ---- 명령 (08) ----
+
+    def add_command(self, cmd_id: str, device_id: str, action: str, username: str,
+                    idem_key: str | None, requested_at: int) -> None:
+        with self._write_lock:
+            self._conn().execute(
+                "INSERT INTO commands (cmd_id, device_id, action, username, idem_key, requested_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (cmd_id, device_id, action, username, idem_key, requested_at))
+
+    def finish_command(self, cmd_id: str, result: str, state: str | None, done_at: int) -> None:
+        with self._write_lock:
+            self._conn().execute(
+                "UPDATE commands SET result = ?, state = ?, done_at = ? WHERE cmd_id = ?",
+                (result, state, done_at, cmd_id))
+
+    def command_by_key(self, idem_key: str, since: int) -> dict | None:
+        """이 키로 처리한 가장 최근 명령. 끝난 지(결과가 없으면 요청한 지) since 이후인 것만."""
+        r = self._conn().execute(
+            "SELECT cmd_id, device_id, result, state FROM commands "
+            "WHERE idem_key = ? AND COALESCE(done_at, requested_at) >= ? "
+            "ORDER BY requested_at DESC LIMIT 1", (idem_key, since)).fetchone()
+        return None if r is None else dict(zip(("cmd_id", "device_id", "result", "state"), r))
+
+    def last_state(self, device_id: str, since: int | None = None) -> str | None:
+        """가장 최근에 받은 측정값의 data.state. since 가 있으면 그 시각 이후에 받은 것만."""
+        r = self._conn().execute(
+            "SELECT data FROM readings WHERE device_id = ? AND received_at >= ? "
+            "ORDER BY received_at DESC, seq DESC LIMIT 1",
+            (device_id, since or 0)).fetchone()
+        return None if r is None else json.loads(r[0]).get("state")
+
     # ---- 읽기 ----
+
+    def device(self, device_id: str) -> dict | None:
+        r = self._conn().execute(
+            "SELECT device_id, type, room FROM devices WHERE device_id = ?", (device_id,)).fetchone()
+        return None if r is None else dict(zip(("device_id", "type", "room"), r))
 
     def device_exists(self, device_id: str) -> bool:
         row = self._conn().execute("SELECT 1 FROM devices WHERE device_id = ?", (device_id,)).fetchone()
