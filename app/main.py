@@ -12,6 +12,7 @@ import alerts
 import auth
 import commands
 import events
+import info
 import readings
 import status
 from config import settings
@@ -90,6 +91,7 @@ api.include_router(status.router)
 api.include_router(alerts.router)
 api.include_router(events.router)
 api.include_router(commands.router)
+api.include_router(info.router)
 app.include_router(api)
 
 # 정적 화면은 API 라우터를 모두 등록한 뒤 마지막에 붙인다

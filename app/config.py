@@ -22,6 +22,7 @@ class Settings:
     viewer_pw: str
     manager_pw: str
     db_path: str
+    student_id: str = ""
 
 
 def load_or_create_secret(path: Path) -> str:
@@ -62,6 +63,7 @@ def load_settings() -> Settings:
         viewer_pw=env.get("VIEWER_PW", ""),
         manager_pw=env.get("MANAGER_PW", ""),
         db_path=db_path,
+        student_id=env.get("STUDENT_ID", ""),
     )
 
 

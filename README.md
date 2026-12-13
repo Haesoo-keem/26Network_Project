@@ -18,6 +18,13 @@ docker compose down
 - 채점용 테스트 계정: `viewer` / `viewer-pass`, `manager` / `manager-pass`
 - 값을 바꾸려면 `.env.example`을 `.env`로 복사해 수정합니다.
 
+## 대시보드
+
+`http://localhost:8000/` 에서 로그인합니다. 방별 최신값·상태·경보를 실시간으로 보여 주며, 환기장치 켜기·끄기 버튼은 `manager`에게만 보입니다.
+
+- 로그인 토큰은 `sessionStorage`에 둡니다 (탭을 닫으면 사라짐).
+- 실시간 연결(SSE)에는 `POST /api/v1/auth/sse-token`이 주는 5분짜리 전용 토큰을 씁니다. 이 토큰은 `/events`에만 쓸 수 있습니다.
+
 ## 테스트
 
 앱 이미지를 만든 뒤 일회용 컨테이너에서 pytest를 실행합니다.

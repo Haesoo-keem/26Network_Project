@@ -137,7 +137,8 @@ async def events(token: str | None = Query(None),
     # 스트림을 시작하기 전에 검증한다. EventSource 는 헤더를 못 붙이므로 ?token= 으로만 인증한다.
     if not token:
         raise auth._unauthorized("authentication required")
-    auth.decode_token(token)
+    # 로그인 토큰(계약 ?token=<JWT>, 채점기가 쓴다)과 SSE 전용 토큰(대시보드가 쓴다) 둘 다 받는다
+    auth.decode_token(token, (auth.AUDIENCE, auth.SSE_AUDIENCE))
     sub, missed = broadcaster.subscribe(_parse_last_id(last_event_id))
     return StreamingResponse(
         broadcaster.stream(sub, missed), media_type="text/event-stream",

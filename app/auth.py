@@ -14,6 +14,9 @@ ALGORITHM = "HS256"
 # 발급자와 대상 (강의 8.7 검증 순서 ⑤)
 ISSUER = "smart-campus"
 AUDIENCE = "smart-campus-api"
+# SSE 전용 토큰 (10, 안내서 87행 '짧은 수명 토큰'). 대상이 달라 API 에는 쓸 수 없고 /events 만 열 수 있다
+SSE_AUDIENCE = "smart-campus-sse"
+SSE_TTL_SECONDS = 5 * 60
 # 시계가 잠깐 뒤로 가면(WSL2·VM 시간 동기화) 방금 만든 토큰의 iat 가 "미래"가 되어 거부된다.
 # 그 오차를 받아 준다. 만료 판정도 이만큼 늦어지지만 12시간 토큰에는 영향이 없다.
 LEEWAY_SECONDS = 10
@@ -48,14 +51,19 @@ def _check_password(username: str, password: str) -> bool:
     return hmac.compare_digest(password.encode("utf-8", "replace"), expected.encode("utf-8"))
 
 
-def create_token(username: str, role: str) -> str:
+class SseTokenResponse(BaseModel):
+    token: str
+    expires_in: int
+
+
+def create_token(username: str, role: str, audience: str = AUDIENCE, ttl_seconds: int | None = None) -> str:
     now = int(time.time())
-    claims = {"iss": ISSUER, "aud": AUDIENCE, "sub": username, "role": role,
-              "iat": now, "exp": now + settings.jwt_ttl_seconds}
+    claims = {"iss": ISSUER, "aud": audience, "sub": username, "role": role,
+              "iat": now, "exp": now + (ttl_seconds or settings.jwt_ttl_seconds)}
     return jwt.encode(claims, settings.jwt_secret, algorithm=ALGORITHM)
 
 
-def decode_token(token: str) -> dict:
+def decode_token(token: str, audiences: tuple[str, ...] = (AUDIENCE,)) -> dict:
     """유효한 토큰이면 claims 를, 아니면 401 을 낸다."""
     try:
         claims = jwt.decode(
@@ -64,7 +72,7 @@ def decode_token(token: str) -> dict:
             algorithms=[ALGORITHM],
             options={"require": ["iss", "aud", "sub", "role", "exp"]},
             issuer=ISSUER,
-            audience=AUDIENCE,
+            audience=list(audiences),
             leeway=LEEWAY_SECONDS,
         )
     except jwt.PyJWTError as e:
@@ -95,3 +103,9 @@ def login(body: LoginRequest) -> LoginResponse:
     # 계정이 둘뿐이라 사용자 이름이 곧 역할이다
     role = body.username
     return LoginResponse(access_token=create_token(body.username, role), token_type="bearer", role=role)
+
+
+@router.post("/sse-token", response_model=SseTokenResponse)
+def sse_token(user: dict = Depends(current_user)) -> SseTokenResponse:
+    token = create_token(user["sub"], user["role"], SSE_AUDIENCE, SSE_TTL_SECONDS)
+    return SseTokenResponse(token=token, expires_in=SSE_TTL_SECONDS)

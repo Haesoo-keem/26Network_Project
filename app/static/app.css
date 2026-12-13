@@ -1,0 +1,71 @@
+:root {
+  color-scheme: light;
+  --plane: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+  --grid: #e7e7e7; --border: rgba(11, 11, 11, 0.10); --series: #257de0;
+  /* 상태 색은 고정. 색만으로 뜻을 전하지 않고 기호와 글자를 같이 쓴다 */
+  --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --plane: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --border: rgba(255, 255, 255, 0.10); --series: #338ced;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--plane); color: var(--ink);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+[hidden] { display: none !important; }
+h1 { font-size: 18px; margin: 0; }
+h2 { font-size: 15px; margin: 0 0 8px; }
+button, input { font: inherit; color: inherit; }
+button { padding: 4px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); cursor: pointer; }
+button:disabled { opacity: 0.5; cursor: default; }
+input { padding: 6px 8px; border: 1px solid var(--grid); border-radius: 6px; background: var(--surface); }
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+.muted { color: var(--ink-2); font-weight: normal; }
+.error { color: var(--critical); margin: 4px 16px; }
+.error:empty { display: none; }
+
+#login { display: flex; justify-content: center; padding: 64px 16px; }
+#login-form { display: flex; flex-direction: column; gap: 12px; width: 320px; }
+#login-form label { display: flex; flex-direction: column; gap: 4px; }
+#login-form .error { margin: 0; }
+
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px;
+  background: var(--surface); border-bottom: 1px solid var(--border); }
+.identity { font-weight: 600; }
+.spacer { flex: 1; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; padding: 12px 16px; align-items: start; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+#rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; align-items: start; }
+
+.device { border-top: 1px solid var(--grid); padding: 8px 0 4px; }
+.device-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.name { font-weight: 600; }
+.badge::before { display: inline-block; margin-right: 4px; }
+.badge.online::before { content: "●"; color: var(--good); }
+.badge.stale::before { content: "▲"; color: var(--warning); }
+.badge.offline::before { content: "✕"; color: var(--critical); }
+.device.stale .values, .device.offline .values, .device.stale svg, .device.offline svg { opacity: 0.45; }
+.values { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 4px 0; }
+.values b { font-size: 16px; margin-left: 4px; }
+.updated { font-size: 12px; color: var(--ink-2); }
+
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: 48px; overflow: visible; }
+.chart .line { fill: none; stroke: var(--series); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.chart .base { stroke: var(--grid); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.chart .cross { stroke: var(--ink-2); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.chart .caption { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-2); }
+.tooltip { position: absolute; top: -20px; transform: translateX(-50%); white-space: nowrap; pointer-events: none;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; font-size: 12px; }
+
+.control { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.result { font-size: 12px; }
+
+#alerts { list-style: none; margin: 0; padding: 0; max-height: 75vh; overflow: auto; }
+#alerts li { border-top: 1px solid var(--grid); padding: 8px 0; }
+#alerts .kind::before { content: "!"; display: inline-block; width: 16px; height: 16px; margin-right: 6px;
+  border-radius: 50%; background: var(--critical); color: #fff; text-align: center; font-size: 12px; line-height: 16px; }
+#alerts .empty { color: var(--ink-2); }

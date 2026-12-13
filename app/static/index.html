@@ -3,10 +3,41 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- 같은 origin 의 파일만 실행·접속한다 (XSS 가 생겨도 토큰을 밖으로 보내기 어렵게) -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'self'">
   <title>스마트 캠퍼스 IoT 서비스</title>
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js" defer></script>
 </head>
 <body>
-  <h1>스마트 캠퍼스 IoT 서비스</h1>
-  <p>대시보드는 준비 중입니다. API 문서: <a href="/docs">/docs</a></p>
+  <main id="login" hidden>
+    <form id="login-form" class="panel">
+      <h1>스마트 캠퍼스 IoT 서비스</h1>
+      <label>아이디 <input id="username" autocomplete="username" required></label>
+      <label>비밀번호 <input id="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit">로그인</button>
+      <p id="login-error" class="error" role="alert"></p>
+    </form>
+  </main>
+
+  <div id="dashboard" hidden>
+    <header>
+      <h1>스마트 캠퍼스 IoT 서비스</h1>
+      <span id="identity" class="identity"></span>
+      <span class="spacer"></span>
+      <span id="connection" class="badge"></span>
+      <span id="clock" class="muted"></span>
+      <span id="role" class="muted"></span>
+      <button id="logout" type="button">로그아웃</button>
+    </header>
+    <p id="load-error" class="error" role="alert"></p>
+    <div class="layout">
+      <section id="rooms" aria-label="방별 현황"></section>
+      <aside class="panel">
+        <h2>경보 <span id="alert-count" class="muted"></span></h2>
+        <ul id="alerts"></ul>
+      </aside>
+    </div>
+  </div>
 </body>
 </html>
