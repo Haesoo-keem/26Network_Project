@@ -1,16 +1,11 @@
 :root {
   color-scheme: light;
-  --plane: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
-  --grid: #e7e7e7; --border: rgba(11, 11, 11, 0.10); --series: #257de0;
+  --plane: #ffffff; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+  --grid: #e7e7e7; --border: rgba(11, 11, 11, 0.10); --series: #257de0; --temp: #e8602c;
+  --room: rgba(70, 150, 200, 0.18); --wall: rgba(70, 120, 150, 0.35);
+  --picked: rgba(130, 90, 210, 0.18); --picked-wall: rgba(110, 70, 190, 0.45);
   /* 상태 색은 고정. 색만으로 뜻을 전하지 않고 기호와 글자를 같이 쓴다 */
   --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --plane: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
-    --grid: #303030; --border: rgba(255, 255, 255, 0.10); --series: #338ced;
-  }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--plane); color: var(--ink);
@@ -21,6 +16,11 @@ h2 { font-size: 15px; margin: 0 0 8px; }
 button, input { font: inherit; color: inherit; }
 button { padding: 4px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); cursor: pointer; }
 button:disabled { opacity: 0.5; cursor: default; }
+/* 누를 수 있는 것: 마우스를 올리면 살짝 떠오른다 */
+button { transition: transform 0.12s, box-shadow 0.12s, border-color 0.12s; }
+button:not(:disabled):hover { border-color: var(--series); transform: translateY(-2px); box-shadow: 0 4px 10px rgba(20, 60, 100, 0.22); }
+button:not(:disabled):active { transform: none; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { button { transition: none; } button:not(:disabled):hover { transform: none; } }
 input { padding: 6px 8px; border: 1px solid var(--grid); border-radius: 6px; background: var(--surface); }
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
 .muted { color: var(--ink-2); font-weight: normal; }
@@ -38,35 +38,403 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding
 .spacer { flex: 1; }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; padding: 12px 16px; align-items: start; }
 @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
-#rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; align-items: start; }
+.main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+#rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+/* 방: 네모 칸 */
+.room { display: flex; flex-direction: column; gap: 8px; background: var(--room); border: 3px solid var(--wall); border-radius: 4px; }
+.chart-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.room h2, .chart-head h2 { margin: 0; }
+button[aria-pressed="true"] { border-color: var(--series); box-shadow: 0 0 0 2px var(--series); }
+/* 방 칸 전체가 누르는 곳: 고른 방이 아니면 마우스를 올릴 때 떠오른다 */
+.room { cursor: pointer; transition: transform 0.12s, box-shadow 0.12s, border-color 0.12s; }
+.room:hover { border-color: var(--series); transform: translateY(-2px); box-shadow: 0 4px 10px rgba(20, 60, 100, 0.22); }
+.room:has(.room-name[aria-pressed="true"]) { cursor: default; transform: none; }
+.room .control { cursor: auto; }
+@media (prefers-reduced-motion: reduce) { .room { transition: none; } .room:hover { transform: none; } }
+/* 방 제목 버튼은 글자처럼 보인다 (키보드용) */
+.room h2 button { padding: 0; border: 0; background: none; font-weight: inherit; box-shadow: none; }
+.room h2 button:not(:disabled):hover { transform: none; box-shadow: none; }
+.sensors { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.inline { display: flex; flex-direction: column; gap: 8px; }
+.inline:empty, .sensors:empty { display: none; }
 
-.device { border-top: 1px solid var(--grid); padding: 8px 0 4px; }
-.device-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.device { display: flex; flex-direction: column; gap: 4px; }
+.sensor, .fixed { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+.device-head { display: flex;  flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 8px; }
 .name { font-weight: 600; }
+.sensor .badge { font-size: 12px; }
 .badge::before { display: inline-block; margin-right: 4px; }
 .badge.online::before { content: "●"; color: var(--good); }
 .badge.stale::before { content: "▲"; color: var(--warning); }
 .badge.offline::before { content: "✕"; color: var(--critical); }
-.device.stale .values, .device.offline .values, .device.stale svg, .device.offline svg { opacity: 0.45; }
-.values { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 4px 0; }
+.device.stale .values, .device.offline .values,
+.chart-card.stale .chart, .chart-card.offline .chart,
+.chart-card.stale .gauges, .chart-card.offline .gauges,
+.chart-card.stale .stat, .chart-card.offline .stat,
+.chart-card.stale .info-body .values, .chart-card.offline .info-body .values { opacity: 0.45; }
+.values { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 .values b { font-size: 16px; margin-left: 4px; }
 .updated { font-size: 12px; color: var(--ink-2); }
 
+/* 선택 보기: 왼쪽에 방(고른 방은 원래 너비, 나머지는 작게), 오른쪽에 그래프 */
+.main.focus { display: grid; grid-template-columns: 280px minmax(0, 1fr); align-items: start; }
+.main.focus #rooms { display: flex; flex-direction: column; align-items: flex-start; }
+.main.focus .room { width: 100%; }
+.main.focus .room:not(.small) { background: var(--picked); border-color: var(--picked-wall); }
+/* 고른 것 보기: 화면 높이에 맞춰 스크롤 없이, 그래프는 남은 공간의 60% 정도이고 가로가 더 길게 */
+.main.focus { height: calc(100vh - 30px - var(--head)); min-height: 480px; }
+.main.focus #rooms { min-height: 0; height: 100%; overflow: auto; flex-wrap: nowrap; }
+.main.focus .room { flex: none; gap: 6px; padding: 8px 10px; }
+.main.focus .room .sensors, .main.focus .room .inline { gap: 6px; }
+.main.focus .room .device { padding: 4px 7px; gap: 0; }
+/* 낮은 화면에서도 방 열이 넘치지 않게: 시각·마지막 명령은 전체 보기에서만 */
+.main.focus .room .updated { display: none; }
+.main.focus .room .door-picture { display: none; }
+.main.focus .room:not(.small) .name { font-size: 12px; }
+.main.focus .room:not(.small) .badge { font-size: 11px; }
+.main.focus .room .values { gap: 0 10px; font-size: 13px; }
+.main.focus .room .values b { font-size: 14px; }
+.main.focus .room .control button { padding: 1px 10px; }
+.main.focus > .panel { align-self: stretch; min-height: 0; overflow: auto; }
+/* 고른 방의 칸: 개수에 맞춰 같은 크기로 나눈다. 5개까지는 스크롤 없이, 더 많으면 스크롤 */
+.main.focus .cards { display: flex; flex-wrap: wrap; justify-content: center; --cols: 1; --h: calc((100vh - 160px - var(--head)) / 2); }
+.main.focus .cards[data-count="1"] { --h: calc(100vh - 148px - var(--head)); }
+.main.focus .cards[data-cols="2"] { --cols: 2; }
+.main.focus .cards[data-cols="3"] { --cols: 3; }
+.main.focus .chart-card { flex-direction: row; flex-wrap: wrap; align-content: stretch; height: var(--h); min-height: 190px;
+  width: calc((100% - (var(--cols) - 1) * 12px) / var(--cols)); }
+.main.focus .chart-card > .device-head { width: 100%; height: fit-content; }
+.main.focus .chart-card > .chart, .main.focus .chart-card > .gauges, .main.focus .chart-card > .stat, .main.focus .chart-card > .info-body {
+  flex: 1; min-width: 0; min-height: 0; height: calc(100% - 32px); padding: 0; }
+.main.focus .chart { display: flex; flex-direction: column; }
+.main.focus .chart svg { flex: 1; height: 0; min-height: 40px; }
+.main.focus .gauge { flex: 1; justify-content: center; min-height: 0; }
+.main.focus .gauge svg { flex: 1; width: 100%; height: 0; min-height: 40px; max-height: 260px; }
+.main.focus .cards[data-count="1"] .reading { font-size: 30px; }
+.main.focus .cards[data-count="1"] .stat .reading { font-size: 72px; }
+/* 세 줄로 나눈 좁은 칸: 시각을 둘째 줄에 두고 글자를 줄인다 */
+.main.focus .cards[data-cols="3"] .last { order: 3; width: 100%; }
+.main.focus .cards[data-cols="3"] .chart-card > :not(.device-head) { height: calc(100% - 52px); }
+.main.focus .cards[data-cols="3"] .info-body { gap: 4px; }
+.main.focus .cards[data-cols="3"] .info-body .values { gap: 0; }
+.main.focus .room.small { width: 88%; padding: 6px 8px; gap: 4px; }
+.room.small h2 { font-size: 13px; }
+.main.focus .room.small .sensors, .main.focus .room.small .inline { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.room.small .sensors:empty, .room.small .inline:empty { display: none; }
+.main.focus .room.small .device { flex-direction: row; padding: 2px 6px; font-size: 11px; }
+.room.small .device-head { flex: 1; }
+.room.small .values, .room.small .updated, .room.small .control { display: none; }
+.room.small .badge { font-size: 0; }
+.room.small .badge::before { font-size: 12px; margin: 0; }
+@media (max-width: 700px) {
+  .main.focus { grid-template-columns: minmax(0, 1fr); }
+  .main.focus .room.small { width: 100%; }
+  .main.focus { height: auto; }
+}
+
+.chart-head { margin-bottom: 8px; }
+.chart-group h3 { font-size: 14px; margin: 8px 0 6px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; align-items: start; }
+.chart-card { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--grid); border-radius: 8px; padding: 10px; }
+
+.gauges { display: flex; justify-content: space-around; gap: 12px; }
+.gauge { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.gauge svg { width: 100px; height: 150px; }
+.gauge-text { display: flex; flex-direction: column; align-items: center; text-align: center; font-size: 12px; }
+.thermometer .tube { fill: var(--plane); stroke: var(--ink-2); stroke-width: 1.5; }
+.thermometer .mercury { fill: var(--temp); }
+.thermometer .base { stroke: var(--ink-2); stroke-width: 1; }
+.thermometer .tick { fill: var(--ink-2); font-size: 10px; }
+.glass .water { fill: var(--series); opacity: 0.55; }
+.glass .mark { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.6; }
+.glass .tick { fill: var(--ink-2); font-size: 10px; }
+.glass .inner { fill: rgba(90, 90, 100, 0.12); }
+.glass .inside { fill: #fff3a3; font-size: 19px; font-weight: 800; text-anchor: middle; }
+.glass .rim { fill: none; stroke: var(--ink-2); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.stat { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 16px 0; }
+.stat .reading { font-size: 44px; }
+.reading { font-size: 22px; }
+/* 마지막 시각은 확대 화면의 칸에만 (전체 보기에서는 방 칸에 보인다) */
+.main:not(.focus) .chart-card .last { display: none; }
+.chart-card.info { order: 1; }
+.last { font-size: 12px; color: var(--ink-2); }
+.info-body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
+.info-body .values { flex-direction: column; align-items: center; gap: 4px; }
+.info-body .values b { font-size: 22px; margin-left: 6px; }
+.info-body .values > b { margin: 0; font-size: 18px; }
+.info-body .control { flex-wrap: wrap; justify-content: center; }
+/* 환기장치: 글자와 버튼을 크게 */
+.info-body.kind-vent .values { font-size: 18px; }
+.info-body.kind-vent .values b { font-size: 24px; }
+.info-body.kind-vent .result { font-size: 14px; width: 100%; }
+/* 문 그림 */
+.door-picture { flex: none; width: 36px; height: 48px; }
+.door-picture .leaf { fill: #c8915a; stroke: #7a5230; stroke-width: 1.5; stroke-linejoin: round; }
+.door-picture .opening { fill: #4a4a55; }
+.door-picture .knob { fill: #ffe27a; }
+.door-picture .frame { fill: none; stroke: #7a5230; stroke-width: 3; }
+.info-body .door-picture { width: 105px; height: 140px; }
+.info-body.kind-door .values { font-size: 22px; }
+.info-body.kind-door .values b { font-size: 34px; }
+.fixed .door-picture { display: none; }
+
 .chart { position: relative; }
-.chart svg { display: block; width: 100%; height: 48px; overflow: visible; }
+.chart svg { display: block; width: 100%; height: 80px; overflow: visible; }
 .chart .line { fill: none; stroke: var(--series); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.chart .area { fill: var(--series); }
+.chart.step .area { opacity: 0.2; }
+/* 전력: 연노란색 */
+.chart.area .area { fill: #fff3a3; }
+.chart.area .line { stroke: #f2d44a; }
 .chart .base { stroke: var(--grid); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .chart .cross { stroke: var(--ink-2); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.chart .caption { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-2); }
+.chart .caption { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--ink-2); }
 .tooltip { position: absolute; top: -20px; transform: translateX(-50%); white-space: nowrap; pointer-events: none;
   background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; font-size: 12px; }
 
-.control { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.control { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
 .control button { flex: none; white-space: nowrap; }
 .result { font-size: 12px; }
 
-#alerts { list-style: none; margin: 0; padding: 0; max-height: 75vh; overflow: auto; }
+#alerts { list-style: none; margin: 0; padding: 0; max-height: calc(100vh - 160px); overflow: auto; }
 #alerts li { border-top: 1px solid var(--grid); padding: 8px 0; }
 #alerts .kind::before { content: "!"; display: inline-block; width: 16px; height: 16px; margin-right: 6px;
   border-radius: 50%; background: var(--critical); color: #fff; text-align: center; font-size: 12px; line-height: 16px; }
 #alerts .empty { color: var(--ink-2); }
+.main.focus .cards[data-cols="3"] .info-body.kind-vent .values b { font-size: 21px; }
+.main.focus .cards[data-cols="3"] .info-body.kind-vent .result { font-size: 12px; line-height: 1.3; }
+/* 값 길이에 따라 줄이 바뀌지 않게: 방 칸은 이름·상태·값을 항상 한 줄씩 */
+.sensor .device-head { flex-direction: column; align-items: flex-start; gap: 0; }
+.room .values { flex-direction: column; flex-wrap: nowrap; gap: 0; }
+.main.focus .room .values { gap: 0; }
+.values span, .chart .caption span, .latest { white-space: nowrap; }
+.gauge-text .muted { white-space: pre; }
+.main.focus .cards[data-cols="3"] .chart .caption { flex-direction: column; gap: 0; }
+.control { flex-wrap: wrap; }
+.control .result { width: 100%; }
+.result:empty { display: none; }
+/* 방 이름: 크게, 색 바탕 */
+.room h2 button { font-size: 20px; font-weight: 800; align-self: flex-start; padding: 2px 14px; border-radius: 6px; background: #2f6585; color: #fff; }
+.room:has(.room-name[aria-pressed="true"]) h2 button { background: #6e46be; }
+.room.small h2 button { font-size: 15px; padding: 1px 10px; }
+/* 전체 보기: 같은 줄의 칸은 같은 높이 */
+.main:not(.focus) .cards { align-items: stretch; }
+.main:not(.focus) .chart-card > .stat, .main:not(.focus) .chart-card > .info-body { flex: 1; }
+.latest { margin-top: 14px; text-align: center; font-size: 18px; font-weight: 700; }
+.main.focus .latest { display: none; }
+/* 긴 누적 값도 칸 안에 들어가게 */
+.sensor .values b { font-size: 14px; margin-left: 3px; }
+/* 작은 방은 이름과 상태 점만 있으므로 한 줄 */
+.main.focus .room.small .sensor .device-head { flex-direction: row; align-items: center; }
+/* 전체 보기: 화면 폭이 어떻든 방 칸이 줄을 꽉 채우고, 센서 칸도 같이 늘어난다 */
+.main:not(.focus) #rooms { display: flex; flex-wrap: wrap; }
+.main:not(.focus) .room { flex: 1 1 280px; min-width: 0; }
+.main:not(.focus) .room .sensors:not(:empty) { display: flex; flex-wrap: wrap; }
+.main:not(.focus) .room .sensor { flex: 1 1 120px; }
+/* 컵 안의 습도값: 얇은 진한 파랑 테두리 */
+.glass .inside { stroke: #0b2e6f; stroke-width: 1.2; stroke-linejoin: round; paint-order: stroke; }
+/* 환기장치 버튼: 크게, 칸 너비를 나눠 채운다 */
+.control { width: 100%; }
+.main.focus .room:not(.small) .control { display: none; }   /* 고른 방의 버튼은 오른쪽 큰 칸에 */
+.main.focus .cards[data-cols="3"] .info-body .result { font-size: 12px; line-height: 1.3; }
+/* 환기장치: 켜짐은 아주 연한 연두, 꺼짐은 아주 연한 회색 */
+.chart-card { background: var(--surface); }
+.fixed.running, .chart-card.running { background: linear-gradient(rgba(140, 215, 50, 0.12), rgba(140, 215, 50, 0.12)), #fff; }
+.fixed.stopped, .chart-card.stopped { background: linear-gradient(rgba(90, 90, 100, 0.07), rgba(90, 90, 100, 0.07)), #fff; }
+/* 센서 이름: 크게, 색 바탕 */
+.device .name, .chart-card .name { font-size: 16px; font-weight: 800; color: #0b2e6f; background: #dbe8fb; border-radius: 5px; padding: 0 8px; }
+.main.focus .room:not(.small) .name { font-size: 14px; }
+.main.focus .room.small .name { font-size: 12px; padding: 0 4px; }
+.main.focus .cards[data-cols="3"] .chart-card .name { font-size: 14px; padding: 0 4px; }
+/* 전체 그래프: 방마다 색 칸과 큰 이름 */
+.main:not(.focus) .chart-group { background: var(--room); border: 3px solid var(--wall); border-radius: 6px; padding: 10px; }
+.main:not(.focus) .chart-group + .chart-group { margin-top: 18px; }
+.main:not(.focus) .chart-group h3 { display: inline-block; margin: 0 0 10px; padding: 2px 14px; border-radius: 6px; background: #2f6585; color: #fff; font-size: 20px; font-weight: 800; }
+/* 전체 보기: 센서 칸이 방 칸의 높이까지 채운다 */
+.main:not(.focus) .room .sensors:not(:empty) { flex: 1 1 auto; align-content: stretch; }
+.main:not(.focus) .room .inline:not(:empty) { flex: 1 1 auto; }
+.main:not(.focus) .room .inline .device { flex: 1 1 auto; }
+.main:not(.focus) .room .device .values { flex: 1 1 auto; justify-content: center; }
+.main:not(.focus) .room .device .control { flex: none; }
+/* 작은 방: 이름과 상태 점을 항상 한 줄에 */
+.main.focus .room.small .sensor .device-head { flex-wrap: nowrap; gap: 2px; min-width: 0; }
+.main.focus .room.small .name { font-size: 11px; padding: 0 2px; white-space: nowrap; }
+/* ---- 방 칸: 센서 칸은 가로로 길게 (한 줄에 하나, 값은 옆으로) ---- */
+.main:not(.focus) .room.few .sensors:not(:empty), .main:not(.focus) .room.few .inline:not(:empty) { display: contents; }
+.main:not(.focus) .room.few .device { flex: 1 1 auto; }
+.main.focus .room.few:not(.small) .sensors:not(:empty) { grid-template-columns: minmax(0, 1fr); }
+.room.few:not(.small) .sensor .device-head { flex-direction: row; align-items: center; justify-content: space-between; }
+.room.few:not(.small) .values { flex-direction: row; flex-wrap: nowrap; gap: 0 14px; }
+.main.focus .room.few:not(.small) .values { gap: 0 12px; }
+/* 방 선택 때 고르지 않은 방의 센서 이름은 라벨 없이 */
+.main.focus .room.small .name { background: none; color: var(--ink); }
+/* ---- 전체 그래프: 흰 칸 + 회색 테두리, 방 이름은 위쪽 방 칸과 다른 모양, 칸은 가운데 ---- */
+.main:not(.focus) .chart-group { background: var(--surface); border: 2px solid #c4c4c4; }
+.main:not(.focus) .chart-group h3 { display: inline-block; margin: 0 0 10px; padding: 3px 18px; border: 0; border-radius: 999px; background: #4a4a4a; color: #fff; font-size: 17px; }
+.main:not(.focus) .cards { display: flex; flex-wrap: wrap; justify-content: center; }
+.main:not(.focus) .chart-card { flex: 0 1 270px; min-width: 250px; }
+.main:not(.focus) .chart-card > .chart { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+.main:not(.focus) .chart-card > .gauges { flex: 1; align-items: center; }
+/* 큰 칸의 회색 글씨를 조금 크게 */
+.chart-card .last { font-size: 14px; }
+.chart-card .chart .caption { font-size: 13px; }
+.chart-card .gauge-text { font-size: 14px; }
+.chart-card .muted { font-size: 16px; }
+.chart-card .stat > span { font-size: 16px; color: var(--ink-2); }
+/* 문 글씨 */
+.info-body.kind-door .values { font-size: 19px; }
+.info-body.kind-door .values b { font-size: 27px; }
+/* CO2: 투명한 남색 */
+.chart.bars .area { fill: rgba(11, 46, 111, 0.6); }
+/* 습도 컵: 더 연한 물, 진한 남색 값 */
+.glass .water { fill: #b9d8f8; opacity: 0.85; }
+.glass .inside { fill: #0b2e6f; stroke: none; }
+.chart-card .gauge-text .muted { font-size: 13px; }
+/* 선택 화면의 큰 칸: 머리가 두 줄이 돼도 본문이 남는 높이만 쓴다 */
+.main.focus .chart-card { flex-direction: column; flex-wrap: nowrap; }
+.main.focus .cards .chart-card > :not(.device-head),
+.main.focus .cards[data-cols] .chart-card > :not(.device-head) { flex: 1 1 0; height: auto; min-height: 0; }
+/* 방 칸의 센서 칸: 이름·상태는 맨 위, last 는 맨 아래, 값만 가운데 */
+.main:not(.focus) .room .device { justify-content: flex-start; }
+.main:not(.focus) .room .device .values { flex: 1 1 auto; align-content: center; }
+.room:not(.small) .device .values { justify-content: center; align-items: center; text-align: center; }
+.room.few:not(.small) .device .values { align-items: center; }
+.main:not(.focus) .room.few .device .values { align-content: center; }
+/* 낙상: 시각 다음 줄에 내용 */
+.room:not(.small) .fixed.kind-imu .values, .room.few:not(.small) .fixed.kind-imu .values { flex-direction: column; justify-content: center; }
+/* 방을 골랐을 때만: 온도계·습도컵 밑의 작은 추이 선 */
+.gauge .chart.mini { display: none; }
+.main.focus .gauge .chart.mini { display: block; flex: none; align-self: stretch; }
+.main.focus .gauge .chart.mini svg { display: block; flex: none; width: 100%; height: 36px; min-height: 0; max-height: none; }
+.chart.mini .caption, .chart.mini .latest { display: none; }
+.thermometer .chart.mini .line { stroke: var(--temp); }
+.main.focus .cards[data-cols="3"] .gauge-text .muted { display: none; }
+/* 온도계·컵 그림은 조금 작게, 추이 선은 그만큼 위로 */
+.main.focus .gauge { justify-content: flex-start; }
+.main.focus .gauge { gap: 2px; }
+.main.focus .gauge > svg { flex: 0.92 1 0; max-height: 180px; min-height: 48px; }
+.main.focus .gauge .chart.mini svg { height: 36px; }
+/* 범위는 한 줄로 합쳐 그림 자리를 만든다 (좁은 3열에서는 숨김) */
+.main.focus .gauge-text .muted { white-space: normal; }
+.chart.mini .grid-line { stroke: #e6e6e6; stroke-width: 1; vector-effect: non-scaling-stroke; }
+/* 온도계·컵은 크게, 밑의 추이 선은 낮게. 이름과 값은 한 줄 */
+.main.focus .gauge > svg { flex: 1 1 0; max-height: 230px; }
+.main.focus .gauge .chart.mini svg { height: 24px; }
+.main.focus .gauge-text { flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0 6px; line-height: 1.2; }
+.main.focus .gauge-text .muted { flex-basis: 100%; }
+/* 전체 보기의 CO2·전력: 회색 글씨는 이름 바로 밑, 그래프는 남는 자리의 가운데 */
+.main:not(.focus) .chart-card > .chart { justify-content: flex-start; }
+.main:not(.focus) .chart-card > .chart > svg { margin-top: auto; }
+.main:not(.focus) .chart-card > .chart > .latest { margin-bottom: auto; }
+/* imu: 낙상 상태와 최근 기록 */
+.fall-state { display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 800; font-size: 18px; }
+.fall-state.on::before { content: "!"; width: 1.4em; height: 1.4em; line-height: 1.4em; border-radius: 50%; background: var(--critical); color: #fff; text-align: center; }
+.info-body .fall-state { font-size: 24px; }
+.fall-log { display: flex; flex-direction: column; align-items: center; gap: 0; }
+.fall-log span { white-space: nowrap; }
+.fixed.alarm, .chart-card.alarm { background: linear-gradient(rgba(220, 60, 61, 0.09), rgba(220, 60, 61, 0.09)), #fff; }
+
+/* ---- 전체 보기 방 칸의 값: 칸 너비에 비례해 커지고 작아진다 ---- */
+.main:not(.focus) .room .device { container-type: inline-size; }
+.main:not(.focus) .room .device .values { font-size: clamp(14px, 7cqw, 19px); }
+.main:not(.focus) .room .device .values b { font-size: 1.12em; }
+.main:not(.focus) .room.few .device .values, .main:not(.focus) .room:not(.few) .fixed .values { font-size: clamp(14px, 4.5cqw, 19px); }
+.main:not(.focus) .room .device .values .fall-state { font-size: 1.25em; }
+/* ---- 전체 보기 버튼: 라벨들과 다른 주황 버튼 ---- */
+#show-all { background: #ef7a0a; border: 2px solid #c96200; color: #fff; font-size: 16px; font-weight: 800; padding: 8px 22px; border-radius: 8px; box-shadow: 0 3px 8px rgba(200, 98, 0, 0.35); }
+#show-all:not(:disabled):hover { border-color: #8f4600; }
+/* ---- 환기장치: 켜짐·꺼짐을 고르는 둥근 스위치 ---- */
+.switch { display: flex; flex: 1 1 100%; gap: 4px; padding: 4px; border-radius: 999px; background: #e4e7ec; }
+.switch button { flex: 1; min-width: 0; border: 0; border-radius: 999px; background: transparent; padding: 10px 0; font-size: 19px; font-weight: 800; color: #555c68; }
+.switch button:not(:disabled):hover { background: #fff; transform: none; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); }
+.running .switch button.on { background: #1f9d46; color: #fff; }
+.stopped .switch button.off { background: #5b6270; color: #fff; }
+.main.focus .cards[data-cols="3"] .switch button { font-size: 17px; padding: 7px 0; }
+/* ---- 경보: 펼치기와 거르기 ---- */
+#alert-filters { display: flex; gap: 8px; margin-bottom: 6px; }
+#alert-filters select { flex: 1; min-width: 0; font: inherit; padding: 4px 6px; border: 1px solid var(--grid); border-radius: 6px; background: var(--surface); }
+#alert-toggle { width: 100%; margin-top: 6px; font-weight: 600; }
+#alerts { max-height: calc(100vh - 199px - var(--head)); }
+.main.focus .chart-group h3 { display: none; }   /* 제목이 위에 이미 있다 */
+/* ---- 전체 보기 방 칸: 값은 한 줄에 하나, 항목 이름은 파란색 ---- */
+.main:not(.focus) .room .device .values, .main:not(.focus) .room.few .device .values { flex-direction: column; flex-wrap: nowrap; align-items: center; gap: 0; }
+.main:not(.focus) .room .device .values > span { color: #3a6ea8; }
+.main:not(.focus) .room .device .values b { color: var(--ink); }
+.main:not(.focus) .room .device .values .muted { color: var(--ink-2); }
+/* ---- imu 큰 칸: 가장 최근 낙상은 크고 진하게, 그 전 것은 작게 ---- */
+.info-body .fall-log { gap: 4px; }
+.info-body .fall-log .muted { font-size: 16px; }
+.info-body .fall-log .record { font-size: 16px; color: var(--ink-2); }
+.info-body .fall-log .record.newest { font-size: 21px; font-weight: 800; color: var(--ink); }
+.main.focus .cards[data-cols="3"] .info-body .fall-log .record.newest { font-size: 17px; }
+/* ---- 경보 칸: 진한 테두리와 제목 라벨 ---- */
+aside.panel { border: 2px solid #7d838c; }
+aside.panel > h2 > .alert-title { display: inline-block; margin-right: 6px; padding: 3px 16px; border-radius: 8px; background: #b32d2e; color: #fff; font-size: 18px; font-weight: 800; }
+/* ---- 방을 골랐을 때 위의 방 이름 라벨 ---- */
+.main.focus #chart-title { padding: 5px 22px; border-radius: 8px; background: #3d2185; color: #fff; font-size: 21px; font-weight: 800; }
+/* 경보 항목: 조금 크게 */
+#alerts li { font-size: 15px; padding: 10px 0; }
+#alerts .updated { font-size: 13px; }
+#alerts .kind { font-size: 16px; }
+#filter-reset { flex: none; padding: 4px 10px; }
+/* 방 칸의 파란 항목 이름: 조금 굵게 */
+.main:not(.focus) .room .device .values > span { font-weight: 600; }
+.main:not(.focus) .room .device .values > span.muted { font-weight: normal; }
+/* 온도·습도 칸의 그림과 추이 선은 칸 높이에 비례 */
+.main.focus .chart-card:has(.gauges) { container-type: size; }
+.main.focus .gauge > svg { max-height: 62cqh; }
+.main.focus .gauge .chart.mini svg { height: clamp(24px, 17cqh, 220px); }
+/* ---- 문 그림과 imu 글씨도 칸 크기에 비례 ---- */
+.main.focus .chart-card.info { container-type: size; }
+.main.focus .info-body.kind-door .door-picture { width: auto; height: min(58cqh, 100cqw); aspect-ratio: 3 / 4; }
+.main.focus .info-body.kind-door .values { font-size: clamp(17px, 6cqh, 40px); }
+.main.focus .info-body.kind-door .values b { font-size: 1.45em; }
+.main.focus .info-body.kind-imu .fall-state { font-size: clamp(20px, min(11cqh, 8cqw), 60px); }
+.main.focus .info-body.kind-imu .fall-log .muted { font-size: clamp(15px, min(7cqh, 5cqw), 30px); }
+.main.focus .info-body.kind-imu .fall-log .record { font-size: clamp(15px, min(7cqh, 5cqw), 30px); }
+.main.focus .info-body.kind-imu .fall-log .record.newest { font-size: clamp(18px, min(9.5cqh, 7cqw), 46px); }
+.main:not(.focus) .info-body.kind-imu { container-type: inline-size; }
+.main:not(.focus) .info-body.kind-imu .fall-state { font-size: clamp(24px, 10cqw, 40px); }
+.main:not(.focus) .info-body.kind-imu .fall-log .muted, .main:not(.focus) .info-body.kind-imu .fall-log .record { font-size: clamp(16px, 7cqw, 24px); }
+.main:not(.focus) .info-body.kind-imu .fall-log .record.newest { font-size: clamp(18px, 8.8cqw, 32px); }
+/* ---- imu 큰 칸: 가장 최근 기록만 밝은 파란색 ---- */
+.info-body .fall-log .record.newest .g { color: #1583ff; }
+/* ---- 재실 인원: 값을 둘러싼 원 그래프 ---- */
+.ring { width: 100%; height: 180px; }
+.ring circle { fill: none; stroke-width: 13; }
+.ring .ring-track { stroke: #dfe1e5; }
+.ring .ring-fill { stroke: rgba(130, 205, 60, 0.65); }
+.ring .ring-text { fill: var(--ink); font-size: 21px; font-weight: 800; text-anchor: middle; }
+.main.focus .stat { padding: 0; }
+.main.focus .stat .ring { flex: 1 1 0; height: 0; min-height: 60px; }
+.ring .ring-mark { stroke: var(--surface); stroke-width: 1.8; }
+.ring .ring-label { fill: var(--ink-2); font-size: 10px; text-anchor: middle; }
+.ring .ring-over { stroke: rgba(220, 60, 61, 0.85); }   /* 정원 초과분 */
+/* co2·power 그래프는 칸 높이의 45% (화면이 커지면 같이 커진다). 남는 곳은 위아래 여백 */
+.main.focus .chart-card:has(> .chart) { container-type: size; }
+.main.focus .chart-card > .chart > svg { flex: none; height: max(30px, 38cqh); margin: auto 0; }
+/* 맨 위 제목 행: 화면이 넓을수록 커진다. 선택 화면 높이 계산도 같은 --head 를 쓴다 */
+:root { --head: clamp(61px, 4vw, 108px); }
+header { box-sizing: border-box; min-height: var(--head); padding: 6px 18px; gap: 14px; font-size: clamp(16px, 1.05vw, 27px); }
+header h1 { font-size: 1.32em; }
+header > span, header .muted, header .badge, header button { font-size: 1em; }
+header button { padding: 0.3em 0.8em; }
+/* vent 결과 줄은 처음부터 한 줄을 비워 둬서, 명령 뒤에 칸이 움직이지 않게 한다 */
+.control .result, .control .result:empty { display: block; min-height: 1.4em; line-height: 1.4; text-align: center; }
+/* 마우스를 올렸을 때: 가리킨 값 바로 위의 말풍선 */
+.tooltip { z-index: 5; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center;
+  padding: 3px 10px; border: 2px solid #5b6472; border-radius: 8px; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+  font-size: clamp(12px, 0.72vw, 16px); line-height: 1.3; color: var(--ink-2); }
+.tooltip[hidden] { display: none; }
+.tooltip b { font-size: 1.35em; color: var(--ink); }
+/* 선택 화면의 co2·power 칸에도 가장 최근 값 */
+.main.focus .chart-card > .chart > svg { margin: auto 0 0; }
+.main.focus .chart-card > .chart > .latest { display: block; margin: 6px 0 auto; font-size: clamp(15px, 6.6cqh, 33px); }
+/* vent 큰 칸 글씨도 칸 크기에 비례 (작은 칸에서는 전과 같은 크기) */
+.main.focus .cards[data-cols] .info-body.kind-vent .values { font-size: clamp(20px, min(6cqh, 7cqw), 32px); }
+.main.focus .cards[data-cols] .info-body.kind-vent .values b { font-size: 1.35em; }
+.main.focus .cards[data-cols] .info-body.kind-vent .switch button { font-size: clamp(20px, min(4.8cqh, 6cqw), 27px); }
+.main.focus .cards[data-cols] .info-body.kind-vent .result { font-size: clamp(14px, min(3cqh, 4cqw), 19px); }
+/* 큰 칸의 센서 이름 라벨: 화면이 넓으면 조금 커진다 */
+.main.focus .cards[data-cols] .chart-card .name { font-size: clamp(16px, 0.95vw, 22px); }
+.main.focus .cards[data-cols="3"] .chart-card .name { font-size: clamp(14px, 0.85vw, 20px); }
