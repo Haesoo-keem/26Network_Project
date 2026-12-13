@@ -186,6 +186,27 @@ def test_restart_keeps_merge_window(db):
     assert len(db.alerts(None, None)) == 2
 
 
+def test_door_closed_just_after_120_seconds_before_tick():
+    e = AlertEngine()
+    e.handle([door("open", T0)])
+    a = e.handle([door("closed", T0 + 120_028)])[0]
+    assert len(a) == 1 and a[0]["type"] == "door_open_long" and a[0]["started_at"] == T0 + 120_000
+    assert e.tick(T0 + 121 * S)[0] == []
+
+
+def test_door_closed_just_before_120_seconds_no_alert():
+    e = AlertEngine()
+    e.handle([door("open", T0)])
+    assert e.handle([door("closed", T0 + 119_999)])[0] == []
+
+
+def test_door_closed_queued_while_app_was_down_no_alert():
+    e = AlertEngine()
+    e.handle([door("open", T0)])
+    e.ready_ms = T0 + 200 * S                     # 120초 지점이 앱이 켜지기 전
+    assert e.handle([door("closed", T0 + 200 * S)])[0] == []
+
+
 def test_restart_keeps_door_timer_and_does_not_repeat(db):
     e1 = AlertEngine(db)
     asyncio.run(feed(e1, [door("open", T0)]))

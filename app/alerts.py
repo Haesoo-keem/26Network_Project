@@ -76,6 +76,8 @@ class AlertEngine:
     def __init__(self, db: Database | None = None):
         self.db = db
         self.state: dict[str, dict] = {}
+        # 이 시각 전에 지난 door 120초는 closed 를 받았을 때 경보하지 않는다 (run 에서 정한다)
+        self.ready_ms = 0
         if db is not None:
             for st in db.alert_states():
                 self.state[st["device_id"]] = st
@@ -96,7 +98,9 @@ class AlertEngine:
             st = self._st(did)
             before = dict(st)
             if kind == "door":
-                self._door(st, r["data"].get("state"), t)
+                late = self._door(st, r["data"].get("state"), t)
+                if late is not None:
+                    alerts.append(late)
             else:
                 msg = condition(kind, r["data"])
                 if msg is not None:
@@ -114,13 +118,26 @@ class AlertEngine:
                 dirty[did] = dict(st)
         return alerts, list(dirty.values())
 
-    @staticmethod
-    def _door(st: dict, state: str | None, t: int) -> None:
+    def _door(self, st: dict, state: str | None, t: int) -> dict | None:
+        """door 상태를 반영한다. 닫힘을 받고서야 낼 경보가 있으면 돌려준다."""
+        alert = None
         if state == "open":
             if st["door_open_at"] is None:  # open 이 반복돼도 시작 시각을 밀지 않는다
                 st["door_open_at"], st["door_alerted"] = t, False
         elif state == "closed":
+            at = st["door_open_at"]
+            # 120초를 넘긴 뒤 1초 주기 검사가 돌기 전에 closed 가 온 경우.
+            # 앱이 꺼진 동안 지난 120초는 제외한다: 밀린 closed 는 실제보다 늦게 받은 것처럼 보인다
+            if (at is not None and not st["door_alerted"] and t - at >= DOOR_OPEN_MS
+                    and at + DOOR_OPEN_MS >= self.ready_ms):
+                alert = self._door_alert(st["device_id"], at, now_ms())
             st["door_open_at"], st["door_alerted"] = None, False
+        return alert
+
+    @staticmethod
+    def _door_alert(device_id: str, open_at: int, now: int) -> dict:
+        return {"type": "door_open_long", "device_id": device_id, "started_at": open_at + DOOR_OPEN_MS,
+                "created_at": now, "message": f"문이 {DOOR_OPEN_MS // 1000}초 넘게 열려 있음"}
 
     def tick(self, now: int) -> tuple[list[dict], list[dict]]:
         """열린 지 120초가 지난 door 의 경보를 만든다 (메시지가 없어도)."""
@@ -129,8 +146,7 @@ class AlertEngine:
             at = st["door_open_at"]
             if at is not None and not st["door_alerted"] and now - at >= DOOR_OPEN_MS:
                 st["door_alerted"] = True
-                alerts.append({"type": "door_open_long", "device_id": did, "started_at": at + DOOR_OPEN_MS,
-                               "created_at": now, "message": f"문이 {DOOR_OPEN_MS // 1000}초 넘게 열려 있음"})
+                alerts.append(self._door_alert(did, at, now))
                 dirty.append(dict(st))
         return alerts, dirty
 
@@ -155,6 +171,7 @@ class AlertEngine:
             await self._persist(alerts, dirty)
 
     async def run(self) -> None:
+        self.ready_ms = now_ms() + int(STARTUP_GRACE_SECONDS * 1000)
         await asyncio.sleep(STARTUP_GRACE_SECONDS)
         while True:
             await asyncio.sleep(CHECK_SECONDS)
