@@ -262,3 +262,23 @@ def test_alerts_api_shape_filter_and_422():
         assert set(items[0]) == {"alert_id", "type", "device_id", "room", "started_at", "created_at", "message"}
     assert client.get("/api/v1/alerts", params={"from": "abc"}, headers=login()).status_code == 422
     assert client.get("/api/v1/alerts", headers=login()).status_code == 200
+
+
+# ---- 재시작 직후 ----
+
+def test_door_check_waits_for_queued_closed_after_restart(db, monkeypatch):
+    old = AlertEngine(db)
+    asyncio.run(old.on_readings([rd("door", {"state": "open"}, T0)]))
+    monkeypatch.setattr(alerts, "STARTUP_GRACE_SECONDS", 0.2)
+    monkeypatch.setattr(alerts, "CHECK_SECONDS", 0.01)
+
+    async def restart():
+        e = AlertEngine(db)                                    # 열린 지 오래된 상태를 복원
+        task = asyncio.create_task(e.run())
+        await asyncio.sleep(0.05)
+        await e.on_readings([rd("door", {"state": "closed"}, alerts.now_ms())])  # 보관분 도착
+        await asyncio.sleep(0.3)
+        task.cancel()
+
+    asyncio.run(restart())
+    assert db.alerts(None, None) == []

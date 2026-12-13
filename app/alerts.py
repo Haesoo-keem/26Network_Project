@@ -29,6 +29,8 @@ FALL_MIN = 2.5
 DOOR_OPEN_MS = 120_000
 MERGE_GAP_MS = 60_000
 CHECK_SECONDS = 1.0
+# 앱을 켠 직후에는 door 검사를 미룬다: 브로커가 보관한 closed 를 먼저 반영해야 오경보가 없다
+STARTUP_GRACE_SECONDS = 5.0
 
 ALERT_OF_KIND = {"env": "overheat", "co2": "co2_high", "power": "overload",
                  "occupancy": "over_capacity", "door": "door_open_long", "imu": "fall"}
@@ -153,6 +155,7 @@ class AlertEngine:
             await self._persist(alerts, dirty)
 
     async def run(self) -> None:
+        await asyncio.sleep(STARTUP_GRACE_SECONDS)
         while True:
             await asyncio.sleep(CHECK_SECONDS)
             try:

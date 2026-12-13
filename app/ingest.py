@@ -7,7 +7,6 @@
 import asyncio
 import logging
 import time
-import uuid
 from collections import Counter
 from collections.abc import Awaitable, Callable
 
@@ -18,6 +17,8 @@ from validation import Invalid, parse_topic, validate_reading
 
 log = logging.getLogger("ingest")
 
+# 지속 세션의 이름. 재시작해도 같아야 브로커가 보관한 메시지를 이어 받는다 (같은 이름이 둘이면 서로 끊는다)
+CLIENT_ID = "app-bridge"
 BATCH_SECONDS = 0.2
 BATCH_SIZE = 100
 STATS_SECONDS = 30
@@ -150,7 +151,10 @@ class Ingest:
         self.tasks: list[asyncio.Task] = []
         self.client = mqtt.Client(
             mqtt.CallbackAPIVersion.VERSION2,
-            client_id=f"app-bridge-{uuid.uuid4().hex[:8]}",  # 고유한 client_id (clash 방지)
+            client_id=CLIENT_ID,
+            # 앱이 꺼진 사이의 QoS 1 메시지(door · vent · status · ack)를 브로커가 보관했다가 준다.
+            # door 는 이벤트 때만 보내서, 놓친 closed 는 다시 오지 않는다
+            clean_session=False,
         )
         self.client.username_pw_set(user, password)
         self.client.reconnect_delay_set(min_delay=1, max_delay=5)
