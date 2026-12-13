@@ -2,7 +2,7 @@
 
 센서 시뮬레이터가 MQTT로 보내는 데이터를 수집·저장하고, 기기 상태 판정·경보·실시간 전송·환기장치 제어를 제공하는 서비스입니다. FastAPI와 docker compose로 만듭니다.
 
-> 구현 중입니다. 지금은 전체 서비스 기동, health, 로그인·권한 검사, MQTT 수집·검증·중복 제거·저장과 `/readings` 조회까지 됩니다. 기기 상태·경보·SSE·제어는 아직 없습니다.
+> 데이터 수집·검증·중복 제거·저장, 기기 상태 판정, 경보 6종, 실시간 전송(SSE), 환기장치 제어, 웹 대시보드, 브로커 계정·ACL을 구현했습니다.
 
 ## 실행
 
@@ -35,7 +35,7 @@ docker compose run --rm --no-deps -e HOME=/tmp -v "$PWD/app:/src:ro" -w /src app
   sh -c "pip install -q -r requirements-dev.txt && python -m pytest -q -p no:cacheprovider tests"
 ```
 
-## 수집 확인 스크립트
+## 확인 스크립트
 
 스택을 띄운 뒤 저장소 루트에서 실행합니다 (표준 라이브러리만 사용).
 
@@ -46,13 +46,21 @@ python3 tools/check_readings.py snap B.json        # 끝 시점 seq 기록 → 1
 python3 tools/check_readings.py rate A.json B.json # 기기별 저장률
 ```
 
+경보 대조와 SSE 지연은 아래 스크립트로 확인합니다.
+
+```bash
+python3 tools/check_alerts.py capture 600 raw.jsonl   # 600초 동안 원본 MQTT 기록
+python3 tools/check_alerts.py compare raw.jsonl       # 정답 구간과 /alerts 대조
+python3 tools/check_sse.py 180                        # 180초 동안 SSE 지연·형식·중복
+```
+
 개발 중 시뮬레이터를 다시 만들면 `seq`가 1부터 다시 시작하므로 `docker compose down -v`로 DB도 비웁니다.
 
 ## 폴더 구조
 
 | 경로 | 내용 | 상태 |
 |---|---|---|
-| `docs/` | 설계, 사용법, 운영 문서 | 있음 |
+| `docs/` | 설계, 사용법, 운영 문서를 두는 곳 | 안내 파일만 있음 |
 | `app/` | FastAPI 앱 (수집, API, 화면, 테스트) | 있음 |
 | `mosquitto/` | MQTT 브로커 설정 | 있음 |
 | `sensor-sim/` | 과제에서 제공한 센서 시뮬레이터 (수정하지 않음) | 있음 |
