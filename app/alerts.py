@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, Query
 
 import auth
 from db import Database, get_db
+from validation import INT64_MAX, INT64_MIN
 
 log = logging.getLogger("alerts")
 
@@ -166,5 +167,6 @@ router = APIRouter(tags=["alerts"])
 
 
 @router.get("/alerts", dependencies=[Depends(auth.current_user)])
-def list_alerts(frm: int | None = Query(None, alias="from"), to: int | None = Query(None)) -> dict:
+def list_alerts(frm: int | None = Query(None, alias="from", ge=INT64_MIN, le=INT64_MAX),
+                to: int | None = Query(None, ge=INT64_MIN, le=INT64_MAX)) -> dict:
     return {"items": get_db().alerts(frm, to)}

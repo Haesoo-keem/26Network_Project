@@ -19,6 +19,8 @@ RANGES: dict[str, tuple[float | None, float | None]] = {
 STATES = {"door": {"open", "closed"}, "vent": {"on", "off"}}
 IMU_ACCEL_MAX = 16
 IMU_GYRO_MAX = 2000
+# DB(SQLite)가 담을 수 있는 정수 범위. 이 밖의 seq · ts 는 쓰기를 실패시켜 같은 묶음까지 잃게 한다
+INT64_MIN, INT64_MAX = -(2**63), 2**63 - 1
 
 # 종류별로 data 에 반드시 있어야 하는 필드 (안내서 3.5).
 # 여기 없는 필드(vent 의 last_cmd, imu 의 hz · fields 등)는 검사하지 않고 그대로 저장한다.
@@ -148,6 +150,9 @@ def validate_reading(topic: Topic, payload: bytes) -> Reading:
         raise Invalid("not_number")
     if not _is_number(ts):
         raise Invalid("not_number")
+    for number in (seq, ts):
+        if isinstance(number, int) and not INT64_MIN <= number <= INT64_MAX:
+            raise Invalid("out_of_range")
     if not isinstance(data, dict):
         raise Invalid("bad_data")
 
