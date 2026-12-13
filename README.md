@@ -35,24 +35,7 @@ docker compose run --rm --no-deps -e HOME=/tmp -v "$PWD/app:/src:ro" -w /src app
   sh -c "pip install -q -r requirements-dev.txt && python -m pytest -q -p no:cacheprovider tests"
 ```
 
-## 확인 스크립트
-
-스택을 띄운 뒤 저장소 루트에서 실행합니다 (표준 라이브러리만 사용).
-
-```bash
-python3 tools/check_readings.py check              # 전 기기: 중복 seq · 정렬 · 범위 밖 값
-python3 tools/check_readings.py snap A.json        # 시작 시점 seq 기록
-python3 tools/check_readings.py snap B.json        # 끝 시점 seq 기록 → 15초 뒤
-python3 tools/check_readings.py rate A.json B.json # 기기별 저장률
-```
-
-경보 대조와 SSE 지연은 아래 스크립트로 확인합니다.
-
-```bash
-python3 tools/check_alerts.py capture 600 raw.jsonl   # 600초 동안 원본 MQTT 기록
-python3 tools/check_alerts.py compare raw.jsonl       # 정답 구간과 /alerts 대조
-python3 tools/check_sse.py 180                        # 180초 동안 SSE 지연·형식·중복
-```
+## 개발 중 주의
 
 개발 중 시뮬레이터를 다시 만들면 `seq`가 1부터 다시 시작하므로 `docker compose down -v`로 DB도 비웁니다.
 
@@ -68,5 +51,4 @@ python3 tools/check_sse.py 180                        # 180초 동안 SSE 지연
 | `sim.yaml` | 시뮬레이터 기기 구성 | 있음 |
 | `grading.json` | 자동 채점 설정 | 있음 |
 | `.env.example` | 환경 변수 예시 | 있음 |
-| `tools/` | 확인용 스크립트 (앱과 분리) | 있음 |
 | `AI_LOG.md` | AI 사용 기록 | 있음 |

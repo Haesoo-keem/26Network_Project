@@ -17,3 +17,6 @@ plan/
 jobs/
 SESSION.md
 docs/project-plan.md
+
+# 로컬에서만 쓰는 확인 스크립트
+tools/
