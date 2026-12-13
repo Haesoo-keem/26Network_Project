@@ -18,6 +18,11 @@ services:
       - ./mosquitto/entrypoint.sh:/mosquitto/config/entrypoint.sh:ro
     networks: [internal]                                   # 호스트 포트 없음
     restart: unless-stopped
+    logging:                                               # debug 로그가 계속 쌓이지 않게 약 30MB 로 제한
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   sim:
     build: ./sensor-sim                                    # 키트의 sensor-sim (수정하지 않음)
@@ -39,7 +44,7 @@ services:
       MQTT_PREFIX: inu/s03bf                               # 시뮬레이터 시작 화면의 prefix. mosquitto/acl 과 같게
       MQTT_USER: bridge
       MQTT_PW:   "${BRIDGE_PW:-bridge-dev-pass}"
-      JWT_SECRET: "${JWT_SECRET:-}"                        # 비우면 앱이 무작위로 만든다
+      JWT_SECRET: "${JWT_SECRET:-}"                        # 비우면 앱이 무작위로 만들어 /data 에 저장
       VIEWER_PW:  "${VIEWER_PW:-viewer-pass}"              # grading.json 의 accounts 와 같게
       MANAGER_PW: "${MANAGER_PW:-manager-pass}"
     volumes:

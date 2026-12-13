@@ -7,6 +7,10 @@ __pycache__/
 # 브로커 계정 파일 — entrypoint.sh 가 컨테이너 안에서 만들므로 저장소에 둘 필요가 없다
 mosquitto/passwd
 mosquitto/secure/passwd
+# 다른 위치의 계정 파일 · .env 변형도 막는다 (.env.example 만 올린다)
+passwd
+.env.*
+!.env.example
 
 # 과목 배포 자료와 작업 메모 (저장소에 올리지 않는다. 로컬에서 보존)
 plan/

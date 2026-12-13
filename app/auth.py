@@ -11,6 +11,9 @@ from pydantic import BaseModel
 from config import settings
 
 ALGORITHM = "HS256"
+# 발급자와 대상 (강의 8.7 검증 순서 ⑤)
+ISSUER = "smart-campus"
+AUDIENCE = "smart-campus-api"
 # 시계가 잠깐 뒤로 가면(WSL2·VM 시간 동기화) 방금 만든 토큰의 iat 가 "미래"가 되어 거부된다.
 # 그 오차를 받아 준다. 만료 판정도 이만큼 늦어지지만 12시간 토큰에는 영향이 없다.
 LEEWAY_SECONDS = 10
@@ -47,7 +50,8 @@ def _check_password(username: str, password: str) -> bool:
 
 def create_token(username: str, role: str) -> str:
     now = int(time.time())
-    claims = {"sub": username, "role": role, "iat": now, "exp": now + settings.jwt_ttl_seconds}
+    claims = {"iss": ISSUER, "aud": AUDIENCE, "sub": username, "role": role,
+              "iat": now, "exp": now + settings.jwt_ttl_seconds}
     return jwt.encode(claims, settings.jwt_secret, algorithm=ALGORITHM)
 
 
@@ -58,7 +62,9 @@ def decode_token(token: str) -> dict:
             token,
             settings.jwt_secret,
             algorithms=[ALGORITHM],
-            options={"require": ["sub", "role", "exp"]},
+            options={"require": ["iss", "aud", "sub", "role", "exp"]},
+            issuer=ISSUER,
+            audience=AUDIENCE,
             leeway=LEEWAY_SECONDS,
         )
     except jwt.PyJWTError as e:

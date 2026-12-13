@@ -24,7 +24,7 @@ docker compose down
 
 ```bash
 docker compose build app
-docker compose run --rm --no-deps -v "$PWD/app:/src:ro" -w /src app \
+docker compose run --rm --no-deps -e HOME=/tmp -v "$PWD/app:/src:ro" -w /src app \
   sh -c "pip install -q -r requirements-dev.txt && python -m pytest -q -p no:cacheprovider tests"
 ```
 

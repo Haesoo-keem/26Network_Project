@@ -157,6 +157,7 @@ class Ingest:
         self.client.on_connect = self._on_connect
         self.client.on_disconnect = self._on_disconnect
         self.client.on_message = self._on_message
+        self.client.on_subscribe = self._on_subscribe
 
     async def start(self) -> None:
         self.loop = asyncio.get_running_loop()
@@ -191,6 +192,12 @@ class Ingest:
         # 다시 연결될 때마다 구독한다 (안내서 10: 구독은 on_connect 안에서)
         client.subscribe(subscriptions(self.prefix))
         log.info("브로커 연결, 구독: %s/...", self.prefix)
+
+    def _on_subscribe(self, client, userdata, mid, reason_codes, properties):
+        # ACL 등으로 거부된 구독은 SUBACK 의 실패 코드로만 알 수 있다
+        for code in reason_codes:
+            if code.is_failure:
+                log.warning("브로커 구독 거부: %s", code)
 
     def _on_disconnect(self, client, userdata, flags, reason_code, properties):
         log.warning("브로커 연결 끊김: %s (자동 재접속)", reason_code)
