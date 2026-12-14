@@ -16,7 +16,7 @@ docker compose down
 
 - 화면: <http://localhost:8000/>, API 문서: <http://localhost:8000/docs>
 - 채점용 테스트 계정: `viewer` / `viewer-pass`, `manager` / `manager-pass`
-- 값을 바꾸려면 `.env.example`을 `.env`로 복사해 수정합니다.
+- (선택) 실행에는 필요 없습니다. 기본 비밀번호를 바꿀 때만 `.env.example`을 `.env`로 복사해 수정합니다.
 
 ## 대시보드
 
