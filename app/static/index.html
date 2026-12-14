@@ -6,12 +6,16 @@
   <!-- 같은 origin 의 파일만 실행·접속한다 (XSS 가 생겨도 토큰을 밖으로 보내기 어렵게) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'self'">
   <title>스마트 캠퍼스 IoT 서비스</title>
-  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="app.css?v=3">
   <script src="app.js" defer></script>
 </head>
 <body>
   <main id="login" hidden>
-    <form id="login-form" class="panel">
+    <form id="login-form">
+      <svg class="logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M5.5 22v-6.5l6.5-4.5 6.5 4.5V22M3.5 22h17M10 22v-4h4v4"/>
+        <path class="signal" d="M10 9a3 3 0 0 1 4 0M8 6.5a6 6 0 0 1 8 0M6 4a9 9 0 0 1 12 0"/>
+      </svg>
       <h1>스마트 캠퍼스 IoT 서비스</h1>
       <label>ID <input id="username" autocomplete="username" required></label>
       <label>Password <input id="password" type="password" autocomplete="current-password" required></label>

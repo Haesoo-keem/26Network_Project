@@ -27,10 +27,24 @@ input { padding: 6px 8px; border: 1px solid var(--grid); border-radius: 6px; bac
 .error { color: var(--critical); margin: 4px 16px; }
 .error:empty { display: none; }
 
-#login { display: flex; justify-content: center; padding: 64px 16px; }
-#login-form { display: flex; flex-direction: column; gap: 12px; width: 320px; }
-#login-form label { display: flex; flex-direction: column; gap: 4px; }
-#login-form .error { margin: 0; }
+/* 로그인: 화면 한가운데. 안쪽 크기는 모두 em 이라 글자 크기(너비·높이 중 빠듯한 쪽)를 따라 함께 늘고 준다 */
+#login { display: flex; min-height: 100vh; min-height: 100dvh; padding: 16px;
+  font-size: clamp(13px, min(1.2vw, 2.2vh), 42px); }
+#login-form { display: flex; flex-direction: column; gap: 1.1em; width: min(25em, 100%); margin: auto;
+  padding: 2.6em 2.5em 2.4em; border: 1px solid var(--grid); border-top: 0.45em solid var(--series);
+  border-radius: 1.2em; box-shadow: 0 1em 3em rgba(20, 60, 100, 0.14); }
+#login-form .logo { width: 3.6em; height: 3.6em; flex: none; align-self: center; padding: 0.35em; border-radius: 50%;
+  background: #e8f2fd; border: 0.22em solid rgba(37, 125, 224, 0.25); color: var(--ink); }
+#login-form .logo .signal { color: var(--series); }
+#login-form h1 { margin-bottom: 0.5em; font-size: 1.5em; text-align: center; word-break: keep-all; }
+#login-form label { display: flex; flex-direction: column; gap: 0.4em; font-weight: 900; color: var(--ink);
+  -webkit-text-stroke: 0.025em currentColor; }
+#login-form input { width: 100%; padding: 0.7em 0.9em; border-width: 0.1em; border-radius: 0.6em;
+  font-weight: 400; color: var(--ink); -webkit-text-stroke: 0; }
+#login-form input:focus { outline: none; border-color: var(--series); box-shadow: 0 0 0 0.22em rgba(37, 125, 224, 0.22); }
+#login-form button { margin-top: 0.6em; padding: 0.75em; border-color: var(--series); border-radius: 0.6em;
+  background: var(--series); color: #fff; font-weight: 700; }
+#login-form .error { margin: 0; text-align: center; }
 
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px;
   background: var(--surface); border-bottom: 1px solid var(--border); }
